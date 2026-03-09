@@ -23,12 +23,13 @@ class HostSwitchManager: ObservableObject {
     @Published var isLoading = false
     @Published var errorMessage: String?
     @Published var statusMessage: String?
-    
+    @Published var hasUnsavedChanges = false
+
     private let hostsFilePath = "/etc/hosts"
     private let sectionStart = "####### HostSwitchStart"
     private let sectionEnd = "####### HostSwitchEnd"
     private var cachedHostsContent: String = ""
-    
+
     init() {
         loadHostsFile()
     }
@@ -123,8 +124,13 @@ class HostSwitchManager: ObservableObject {
     func toggleHostEntry(_ entry: HostEntry) {
         if let index = hostEntries.firstIndex(where: { $0.id == entry.id }) {
             hostEntries[index].isEnabled.toggle()
-            saveHostsFileWithAdmin()
+            hasUnsavedChanges = true
         }
+    }
+
+    func discardChanges() {
+        loadHostsFile()
+        hasUnsavedChanges = false
     }
     
     func saveHostsFileWithAdmin() {
@@ -150,6 +156,7 @@ class HostSwitchManager: ObservableObject {
                 DispatchQueue.main.async {
                     if appleScript?.executeAndReturnError(&error) != nil {
                         self.cachedHostsContent = newContent
+                        self.hasUnsavedChanges = false
                         self.statusMessage = "Hosts file updated successfully!"
                         DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
                             self.statusMessage = nil
@@ -334,8 +341,25 @@ struct MenuBarView: View {
                 .frame(maxHeight: 300)
             }
             
+            if hostSwitchManager.hasUnsavedChanges {
+                HStack {
+                    Button("Discard") {
+                        hostSwitchManager.discardChanges()
+                    }
+                    .buttonStyle(BorderlessButtonStyle())
+
+                    Spacer()
+
+                    Button("Save Changes") {
+                        hostSwitchManager.saveHostsFileWithAdmin()
+                    }
+                    .buttonStyle(DefaultButtonStyle())
+                }
+                .padding(.horizontal)
+            }
+
             Divider()
-            
+
             if showingAddForm {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Add New Host Entry")
